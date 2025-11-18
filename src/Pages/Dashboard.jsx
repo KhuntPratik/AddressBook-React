@@ -1,192 +1,272 @@
-import React, { useEffect, useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
-  AppBar,
-  Toolbar,
-  Typography,
   Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
   Grid,
   Card,
   CardContent,
+  Typography,
   Avatar,
-  IconButton,
-  Snackbar,
-  Alert,
-  Chip,
   LinearProgress,
   Paper,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemIcon,
+  ListItemAvatar,
+  Chip,
+  IconButton,
+  alpha,
+  useTheme,
+  Container
 } from "@mui/material";
 import {
-  Dashboard as DashboardIcon,
-  Logout as LogoutIcon,
+  TrendingUp as TrendingUpIcon,
+  People as PeopleIcon,
+  School as SchoolIcon,
+  Notifications as NotificationsIcon,
+  CalendarToday as CalendarIcon,
+  Assignment as AssignmentIcon,
+  BarChart as BarChartIcon,
+  MoreVert as MoreVertIcon,
   Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Person as PersonIcon,
+  Email as EmailIcon,
+  Forum as ForumIcon,
 } from "@mui/icons-material";
-import { DataGrid } from "@mui/x-data-grid";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 
-const API_URL = "https://67be8867b2320ee050106cf7.mockapi.io/student";
+const StatCard = ({ title, value, subtitle, icon, color, progress }) => {
+  const theme = useTheme();
+  
+  return (
+    <Card 
+      sx={{ 
+        borderRadius: 4,
+        background: `linear-gradient(135deg, ${color} 0%, ${alpha(color, 0.7)} 100%)`,
+        color: "white",
+        position: "relative",
+        overflow: "hidden",
+        transition: "all 0.3s ease",
+        "&:hover": {
+          transform: "translateY(-4px)",
+          boxShadow: `0 12px 40px ${alpha(color, 0.4)}`,
+        }
+      }}
+    >
+      <CardContent sx={{ p: 3, position: "relative", zIndex: 1 }}>
+        <Box display="flex" justifyContent="space-between" alignItems="flex-start">
+          <Box>
+            <Typography variant="h6" fontWeight={600} sx={{ opacity: 0.9, mb: 1 }}>
+              {title}
+            </Typography>
+            <Typography variant="h3" fontWeight="800" sx={{ mb: 1 }}>
+              {value}
+            </Typography>
+            <Typography variant="body2" sx={{ opacity: 0.8 }}>
+              {subtitle}
+            </Typography>
+          </Box>
+          <Avatar
+            sx={{
+              bgcolor: "rgba(255,255,255,0.2)",
+              backdropFilter: "blur(10px)",
+              width: 60,
+              height: 60,
+            }}
+          >
+            {icon}
+          </Avatar>
+        </Box>
+        {progress !== undefined && (
+          <Box sx={{ mt: 2 }}>
+            <LinearProgress 
+              variant="determinate" 
+              value={progress}
+              sx={{
+                height: 6,
+                borderRadius: 3,
+                bgcolor: "rgba(255,255,255,0.3)",
+                "& .MuiLinearProgress-bar": {
+                  bgcolor: "white",
+                  borderRadius: 3,
+                }
+              }}
+            />
+          </Box>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
 
-function Dashboard() {
+const RecentActivityItem = ({ icon, title, time, description, color }) => {
+  return (
+    <ListItem sx={{ px: 0, py: 2, borderBottom: "1px solid rgba(0,0,0,0.08)" }}>
+      <ListItemAvatar>
+        <Avatar sx={{ bgcolor: color, width: 44, height: 44 }}>
+          {icon}
+        </Avatar>
+      </ListItemAvatar>
+      <ListItemText
+        primary={
+          <Typography variant="subtitle1" fontWeight="600">
+            {title}
+          </Typography>
+        }
+        secondary={
+          <Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+              {description}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {time}
+            </Typography>
+          </Box>
+        }
+      />
+    </ListItem>
+  );
+};
+
+const QuickActionCard = ({ icon, title, subtitle, color, onClick }) => {
+  return (
+    <Card 
+      sx={{ 
+        borderRadius: 3,
+        cursor: "pointer",
+        transition: "all 0.3s ease",
+        border: `1px solid ${alpha(color, 0.2)}`,
+        "&:hover": {
+          transform: "translateY(-2px)",
+          boxShadow: `0 8px 24px ${alpha(color, 0.2)}`,
+          border: `1px solid ${alpha(color, 0.4)}`,
+        }
+      }}
+      onClick={onClick}
+    >
+      <CardContent sx={{ p: 3, textAlign: "center" }}>
+        <Avatar
+          sx={{
+            bgcolor: alpha(color, 0.1),
+            color: color,
+            width: 60,
+            height: 60,
+            mx: "auto",
+            mb: 2,
+          }}
+        >
+          {icon}
+        </Avatar>
+        <Typography variant="h6" fontWeight="600" gutterBottom>
+          {title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {subtitle}
+        </Typography>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default function Dashboard() {
+  const [stats, setStats] = useState({
+    totalStudents: 0,
+    newEnrollments: 0,
+    averageGrade: 0,
+    completionRate: 0
+  });
+  const [loading, setLoading] = useState(true);
+  const theme = useTheme();
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [open, setOpen] = useState(false);
-  const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null, name: "" });
-  const [form, setForm] = useState({ name: "", img: "" });
-  const [editRow, setEditRow] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [saveLoading, setSaveLoading] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [alert, setAlert] = useState({ open: false, message: "", severity: "success" });
 
-  const showAlert = (message, severity = "success") => {
-    setAlert({ open: true, message, severity });
-  };
+  const url = "https://691afb0c2d8d78557570f7d9.mockapi.io/api/student/Student";
 
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    navigate("/");
-  };
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchDashboardData = async () => {
     try {
-      const res = await axios.get(API_URL);
-      setRows(res.data);
-    } catch {
-      showAlert("Failed to fetch data", "error");
+      const res = await axios.get(url);
+      const students = res.data;
+      
+      setStats({
+        totalStudents: students.length,
+        newEnrollments: students.filter(s => {
+          const createdDate = new Date(s.createdAt);
+          const today = new Date();
+          return createdDate.toDateString() === today.toDateString();
+        }).length,
+        averageGrade: 85, // Mock data
+        completionRate: 92 // Mock data
+      });
+    } catch (err) {
+      console.error("Failed to fetch dashboard data");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleSave = async () => {
-    if (!form.name) {
-      showAlert("Please fill in all fields", "error");
-      return;
-    }
-
-    setSaveLoading(true);
-    try {
-      const validImg =
-        form.img && form.img.startsWith("http")
-          ? form.img
-          : `https://i.pravatar.cc/150?u=}`;
-
-      const payload = { ...form, img: validImg };
-
-      if (editRow) {
-        const res = await axios.put(`${API_URL}/${editRow.id}`, payload);
-        setRows((prev) => prev.map((r) => (r.id === res.data.id ? res.data : r)));
-        showAlert("User updated successfully!");
-      } else {
-        const res = await axios.post(API_URL, payload);
-        setRows((prev) => [...prev, res.data]);
-        showAlert("User added successfully!");
-      }
-      handleClose();
-    } catch {
-      showAlert("Failed to save user", "error");
-    } finally {
-      setSaveLoading(false);
-    }
-  };
-
-  const handleDelete = async (id) => {
-    setDeleteLoading(true);
-    try {
-      await axios.delete(`${API_URL}/${id}`);
-      setRows((prev) => prev.filter((r) => r.id !== id));
-      showAlert("User deleted successfully!");
-      setDeleteDialog({ open: false, id: null, name: "" });
-    } catch {
-      showAlert("Failed to delete user", "error");
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
-
-  const handleOpen = (row = null) => {
-    setEditRow(row);
-    setForm(row ? row : { name: "", img: "" });
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setEditRow(null);
-    setForm({ name: "",  img: "" });
-  };
-
-  const columns = [
+  const recentActivities = [
     {
-      field: "img",
-      headerName: "Profile",
-      width: 90,
-      renderCell: (params) => (
-        <Avatar
-          alt={params.row.name}
-          src={
-            params.row.img && params.row.img.startsWith("http")
-              ? params.row.img
-              : "https://via.placeholder.com/100?text=User"
-          }
-          sx={{ border: "2px solid #e0e0e0" }}
-        />
-      ),
-    },
-    { field: "name", headerName: "Full Name", width: 200 },
-    {
-      field: "status",
-      headerName: "Status",
-      width: 130,
-      renderCell: () => <Chip label="Active" color="success" size="small" />,
+      icon: <SchoolIcon />,
+      title: "New Student Registered",
+      description: "John Doe enrolled in Computer Science",
+      time: "2 minutes ago",
+      color: theme.palette.primary.main
     },
     {
-      field: "actions",
-      headerName: "Actions",
-      width: 150,
-      renderCell: (params) => (
-        <Box display="flex" gap={1}>
-          <IconButton
-            size="small"
-            onClick={() => handleOpen(params.row)}
-            sx={{
-              bgcolor: "#2196f3",
-              color: "white",
-              "&:hover": { bgcolor: "#1976d2" },
-            }}
-          >
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton
-            size="small"
-            onClick={() =>
-              setDeleteDialog({ open: true, id: params.row.id, name: params.row.name })
-            }
-            sx={{
-              bgcolor: "#f44336",
-              color: "white",
-              "&:hover": { bgcolor: "#d32f2f" },
-            }}
-          >
-            <DeleteIcon fontSize="small" />
-          </IconButton>
-        </Box>
-      ),
+      icon: <AssignmentIcon />,
+      title: "Assignment Submitted",
+      description: "Web Development assignment submitted by 45 students",
+      time: "1 hour ago",
+      color: theme.palette.success.main
     },
+    {
+      icon: <EmailIcon />,
+      title: "New Message",
+      description: "You have 3 unread messages from students",
+      time: "3 hours ago",
+      color: theme.palette.info.main
+    },
+    {
+      icon: <CalendarIcon />,
+      title: "Meeting Reminder",
+      description: "Faculty meeting at 3:00 PM today",
+      time: "5 hours ago",
+      color: theme.palette.warning.main
+    }
+  ];
+
+  const quickActions = [
+    {
+      icon: <AddIcon />,
+      title: "Add Student",
+      subtitle: "Register new student",
+      color: theme.palette.primary.main,
+      action: () => navigate("/add-student")
+    },
+    {
+      icon: <PeopleIcon />,
+      title: "View Students",
+      subtitle: "Manage student records",
+      color: theme.palette.success.main,
+      action: () => navigate("/student-mock")
+    },
+    {
+      icon: <AssignmentIcon />,
+      title: "Assignments",
+      subtitle: "Create new assignment",
+      color: theme.palette.warning.main,
+      action: () => console.log("Assignments clicked")
+    },
+    {
+      icon: <BarChartIcon />,
+      title: "Reports",
+      subtitle: "View analytics",
+      color: theme.palette.info.main,
+      action: () => console.log("Reports clicked")
+    }
   ];
 
   return (
@@ -194,200 +274,283 @@ function Dashboard() {
       sx={{
         minHeight: "100vh",
         background: "linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)",
-        p: 2,
+        py: 3,
       }}
     >
-      {/* Top Bar */}
-      <AppBar
-        position="static"
-        sx={{
-          background: "linear-gradient(135deg, #673ab7, #512da8)",
-          borderRadius: 2,
-          mb: 3,
-        }}
-      >
-        <Toolbar>
-          <DashboardIcon sx={{ mr: 1 }} />
-          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600 }}>
-            Admin Dashboard
-          </Typography>
-          <Button
-            color="inherit"
-            startIcon={<LogoutIcon />}
-            onClick={handleLogout}
-            sx={{ textTransform: "none" }}
-          >
-            Logout
-          </Button>
-        </Toolbar>
-      </AppBar>
-
-      {/* Stat Cards */}
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        {[
-        ].map((stat, i) => (
-          <Grid item xs={12} sm={6} md={3} key={i}>
-            <Card
-              sx={{
-                backdropFilter: "blur(8px)",
-                borderRadius: 4,
-                p: 2,
-                color: "white",
-                background: `linear-gradient(135deg, ${stat.color}, #00000030)`,
-                boxShadow: "0 8px 20px rgba(0,0,0,0.2)",
-              }}
-            >
-              <CardContent>
-                <Typography variant="h4" fontWeight="bold">
-                  {stat.value}
-                </Typography>
-                <Typography>{stat.label}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
-
-      {/* User Table */}
-      <Paper
-        sx={{
-          p: 3,
-          borderRadius: 4,
-          background: "rgba(255,255,255,0.8)",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.15)",
-          backdropFilter: "blur(8px)",
-        }}
-      >
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-          <Typography variant="h5" fontWeight="600">
-            User Management
-          </Typography>
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => handleOpen()}
-            sx={{
-              background: "linear-gradient(135deg, #673ab7, #512da8)",
-              borderRadius: 3,
-              px: 3,
-              py: 1,
-              fontWeight: 600,
-              textTransform: "none",
+      <Container maxWidth="xl">
+        {/* Header */}
+        <Box sx={{ mb: 4 }}>
+          <Typography 
+            variant="h3" 
+            fontWeight="800" 
+            sx={{ 
+              mb: 1,
+              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+              backgroundClip: "text",
+              WebkitBackgroundClip: "text",
+              color: "transparent",
             }}
           >
-            Add User
-          </Button>
+            Dashboard
+          </Typography>
+          <Typography variant="h6" color="text.secondary">
+            Welcome back! Here's what's happening today.
+          </Typography>
         </Box>
 
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          pageSize={7}
-          loading={loading}
-          disableRowSelectionOnClick
-          sx={{
-            border: "none",
-            "& .MuiDataGrid-columnHeaders": {
-              backgroundColor: "#ede7f6",
-              fontWeight: "600",
-            },
-            "& .MuiDataGrid-row:hover": {
-              backgroundColor: "#f3e5f5",
-            },
-          }}
-        />
-      </Paper>
+        {/* Statistics Cards */}
+        <Grid container spacing={3} sx={{ mb: 4 }}>
+          <Grid item xs={12} sm={6} lg={3}>
+            <StatCard
+              title="Total Students"
+              value={stats.totalStudents}
+              subtitle="+12% from last month"
+              icon={<PeopleIcon />}
+              color="#667eea"
+              progress={72}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} lg={3}>
+            <StatCard
+              title="New Enrollments"
+              value={stats.newEnrollments}
+              subtitle="Today's registrations"
+              icon={<TrendingUpIcon />}
+              color="#4caf50"
+              progress={45}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} lg={3}>
+            <StatCard
+              title="Average Grade"
+              value={`${stats.averageGrade}%`}
+              subtitle="Class performance"
+              icon={<SchoolIcon />}
+              color="#ff9800"
+              progress={stats.averageGrade}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} lg={3}>
+            <StatCard
+              title="Completion Rate"
+              value={`${stats.completionRate}%`}
+              subtitle="Course completion"
+              icon={<BarChartIcon />}
+              color="#9c27b0"
+              progress={stats.completionRate}
+            />
+          </Grid>
+        </Grid>
 
-      {/* Add/Edit Dialog */}
-      <Dialog open={open} onClose={handleClose} PaperProps={{ sx: { borderRadius: 4 } }}>
-        <DialogTitle
-          sx={{
-            background: "linear-gradient(135deg, #673ab7, #512da8)",
-            color: "white",
-            fontWeight: 600,
-          }}
-        >
-          {editRow ? "Edit User" : "Add New User"}
-        </DialogTitle>
-        <DialogContent sx={{ p: 3 }}>
-          <TextField
-            label="Full Name"
-            fullWidth
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            sx={{ mb: 2 }}
-          />
-          
-          <TextField
-            label="Profile Image URL"
-            fullWidth
-            value={form.img}
-            onChange={(e) => setForm({ ...form, img: e.target.value })}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 3 }}>
-          <Button onClick={handleClose} variant="outlined">
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSave}
-            variant="contained"
-            disabled={saveLoading}
-            sx={{ background: "linear-gradient(135deg, #673ab7, #512da8)" }}
-          >
-            {saveLoading ? "Saving..." : editRow ? "Update" : "Add"}
-          </Button>
-        </DialogActions>
-        {saveLoading && <LinearProgress />}
-      </Dialog>
+        <Grid container spacing={3}>
+          {/* Quick Actions */}
+          <Grid item xs={12} lg={4}>
+            <Paper
+              sx={{
+                borderRadius: 4,
+                p: 3,
+                background: "rgba(255,255,255,0.9)",
+                backdropFilter: "blur(10px)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
+              }}
+            >
+              <Box display="flex" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+                <Typography variant="h6" fontWeight="700">
+                  Quick Actions
+                </Typography>
+                <Chip label="4 actions" size="small" color="primary" variant="outlined" />
+              </Box>
+              
+              <Grid container spacing={2}>
+                {quickActions.map((action, index) => (
+                  <Grid item xs={6} key={index}>
+                    <QuickActionCard
+                      icon={action.icon}
+                      title={action.title}
+                      subtitle={action.subtitle}
+                      color={action.color}
+                      onClick={action.action}
+                    />
+                  </Grid>
+                ))}
+              </Grid>
+            </Paper>
+          </Grid>
 
-      {/* Delete Dialog */}
-      <Dialog
-        open={deleteDialog.open}
-        onClose={() => setDeleteDialog({ open: false })}
-        PaperProps={{ sx: { borderRadius: 4 } }}
-      >
-        <DialogTitle sx={{ color: "error.main", fontWeight: 600 }}>
-          Confirm Deletion
-        </DialogTitle>
-        <DialogContent>
-          <Typography>
-            Are you sure you want to delete <b>{deleteDialog.name}</b>?
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setDeleteDialog({ open: false })} variant="outlined">
-            Cancel
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={() => handleDelete(deleteDialog.id)}
-            disabled={deleteLoading}
-          >
-            {deleteLoading ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogActions>
-        {deleteLoading && <LinearProgress color="error" />}
-      </Dialog>
+          {/* Recent Activity */}
+          <Grid item xs={12} lg={8}>
+            <Paper
+              sx={{
+                borderRadius: 4,
+                background: "rgba(255,255,255,0.9)",
+                backdropFilter: "blur(10px)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
+                overflow: "hidden",
+              }}
+            >
+              <Box 
+                sx={{ 
+                  p: 3, 
+                  borderBottom: "1px solid rgba(0,0,0,0.08)",
+                  background: "linear-gradient(135deg, rgba(102,126,234,0.05) 0%, rgba(118,75,162,0.05) 100%)"
+                }}
+              >
+                <Box display="flex" justifyContent="space-between" alignItems="center">
+                  <Typography variant="h6" fontWeight="700">
+                    Recent Activity
+                  </Typography>
+                  <IconButton size="small">
+                    <MoreVertIcon />
+                  </IconButton>
+                </Box>
+              </Box>
 
-      {/* Alerts */}
-      <Snackbar
-        open={alert.open}
-        autoHideDuration={4000}
-        onClose={() => setAlert({ ...alert, open: false })}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          severity={alert.severity}
-          sx={{ borderRadius: 3 }}
-          onClose={() => setAlert({ ...alert, open: false })}
-        >
-          {alert.message}
-        </Alert>
-      </Snackbar>
+              <List sx={{ p: 0 }}>
+                {recentActivities.map((activity, index) => (
+                  <RecentActivityItem
+                    key={index}
+                    icon={activity.icon}
+                    title={activity.title}
+                    description={activity.description}
+                    time={activity.time}
+                    color={activity.color}
+                  />
+                ))}
+              </List>
+
+              <Box sx={{ p: 2, textAlign: "center" }}>
+                <Typography 
+                  variant="body2" 
+                  color="primary" 
+                  sx={{ 
+                    cursor: "pointer",
+                    fontWeight: 600,
+                    "&:hover": {
+                      textDecoration: "underline"
+                    }
+                  }}
+                >
+                  View All Activities
+                </Typography>
+              </Box>
+            </Paper>
+          </Grid>
+        </Grid>
+
+        {/* Additional Stats Section */}
+        <Grid container spacing={3} sx={{ mt: 2 }}>
+          <Grid item xs={12} md={6}>
+            <Paper
+              sx={{
+                borderRadius: 4,
+                p: 3,
+                background: "rgba(255,255,255,0.9)",
+                backdropFilter: "blur(10px)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
+                height: "100%",
+              }}
+            >
+              <Typography variant="h6" fontWeight="700" sx={{ mb: 3 }}>
+                Student Distribution
+              </Typography>
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                {["Computer Science", "Engineering", "Business", "Arts"].map((dept, index) => (
+                  <Box key={dept} sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <Typography variant="body2" fontWeight="600">
+                      {dept}
+                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2, width: "60%" }}>
+                      <LinearProgress 
+                        variant="determinate" 
+                        value={[75, 60, 45, 30][index]}
+                        sx={{
+                          flexGrow: 1,
+                          height: 8,
+                          borderRadius: 2,
+                          bgcolor: alpha(theme.palette.primary.main, 0.2),
+                          "& .MuiLinearProgress-bar": {
+                            bgcolor: ["#667eea", "#4caf50", "#ff9800", "#9c27b0"][index],
+                            borderRadius: 2,
+                          }
+                        }}
+                      />
+                      <Typography variant="body2" fontWeight="600" color="text.secondary">
+                        {[75, 60, 45, 30][index]}%
+                      </Typography>
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            </Paper>
+          </Grid>
+
+          <Grid item xs={12} md={6}>
+            <Paper
+              sx={{
+                borderRadius: 4,
+                p: 3,
+                background: "rgba(255,255,255,0.9)",
+                backdropFilter: "blur(10px)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
+                height: "100%",
+              }}
+            >
+              <Typography variant="h6" fontWeight="700" sx={{ mb: 3 }}>
+                Upcoming Events
+              </Typography>
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                {[
+                  { title: "Faculty Meeting", date: "Today, 3:00 PM", type: "Meeting" },
+                  { title: "Project Submission", date: "Tomorrow, 11:59 PM", type: "Deadline" },
+                  { title: "Workshop: Web Development", date: "Dec 15, 2:00 PM", type: "Workshop" }
+                ].map((event, index) => (
+                  <Box 
+                    key={index}
+                    sx={{ 
+                      display: "flex", 
+                      alignItems: "center", 
+                      gap: 2,
+                      p: 2,
+                      borderRadius: 3,
+                      border: "1px solid rgba(0,0,0,0.08)",
+                      transition: "all 0.2s ease",
+                      "&:hover": {
+                        background: "rgba(102,126,234,0.05)",
+                        borderColor: theme.palette.primary.main,
+                      }
+                    }}
+                  >
+                    <Avatar
+                      sx={{
+                        bgcolor: alpha(theme.palette.primary.main, 0.1),
+                        color: theme.palette.primary.main,
+                        width: 48,
+                        height: 48,
+                      }}
+                    >
+                      <CalendarIcon />
+                    </Avatar>
+                    <Box sx={{ flexGrow: 1 }}>
+                      <Typography variant="subtitle1" fontWeight="600">
+                        {event.title}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {event.date}
+                      </Typography>
+                    </Box>
+                    <Chip 
+                      label={event.type} 
+                      size="small" 
+                      color={event.type === "Deadline" ? "error" : "primary"}
+                      variant="outlined"
+                    />
+                  </Box>
+                ))}
+              </Box>
+            </Paper>
+          </Grid>
+        </Grid>
+      </Container>
     </Box>
   );
 }
-
-export default Dashboard;

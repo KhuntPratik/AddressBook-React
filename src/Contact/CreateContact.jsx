@@ -3,11 +3,12 @@ import {
   Box,
   Button,
   TextField,
-  Typography,
   Paper,
-  Grid,
+  Typography,
+  IconButton,
 } from "@mui/material";
-import { motion } from "framer-motion";
+import AddIcon from "@mui/icons-material/Add";
+import DeleteIcon from "@mui/icons-material/Delete";
 import { useNavigate } from "react-router-dom";
 
 export default function CreateContact() {
@@ -20,22 +21,59 @@ export default function CreateContact() {
     company: "",
     job_title: "",
     notes: "",
-    phone_number: "",
-    phone_type: "",
-    email: "",
-    email_type: "",
+    phones: [
+      { phone_number: "", phone_type: "mobile", is_primary: 1 },
+    ],
+    emails: [
+      { email: "", email_type: "work", is_primary: 1 },
+    ],
   });
 
-  const [loading, setLoading] = useState(false);
-
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    navigate("/");
+  // Handle basic fields
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  // Handle phone change
+  const handlePhoneChange = (e, index) => {
+    const updated = [...formData.phones];
+    updated[index][e.target.name] = e.target.value;
+    setFormData({ ...formData, phones: updated });
+  };
+
+  // Add phone
+  const addPhone = () => {
+    setFormData({
+      ...formData,
+      phones: [...formData.phones, { phone_number: "", phone_type: "mobile", is_primary: 0 }],
+    });
+  };
+
+  // Remove phone
+  const removePhone = (index) => {
+    const updated = formData.phones.filter((_, i) => i !== index);
+    setFormData({ ...formData, phones: updated });
+  };
+
+  // Handle email change
+  const handleEmailChange = (e, index) => {
+    const updated = [...formData.emails];
+    updated[index][e.target.name] = e.target.value;
+    setFormData({ ...formData, emails: updated });
+  };
+
+  // Add email
+  const addEmail = () => {
+    setFormData({
+      ...formData,
+      emails: [...formData.emails, { email: "", email_type: "work", is_primary: 0 }],
+    });
+  };
+
+  // Remove email
+  const removeEmail = (index) => {
+    const updated = formData.emails.filter((_, i) => i !== index);
+    setFormData({ ...formData, emails: updated });
   };
 
   const handleSubmit = async (e) => {
@@ -46,36 +84,11 @@ export default function CreateContact() {
     const token = parsedUser?.token;
 
     if (!token) {
-      alert("⚠️ Please login first!");
-      navigate("/");
+      alert("Please login first");
       return;
     }
 
-    const payload = {
-      display_name: formData.display_name,
-      given_name: formData.given_name,
-      family_name: formData.family_name,
-      company: formData.company,
-      job_title: formData.job_title,
-      notes: formData.notes,
-      phones: [
-        {
-          phone_number: formData.phone_number,
-          phone_type: formData.phone_type,
-          is_primary: 1,
-        },
-      ],
-      emails: [
-        {
-          email: formData.email,
-          email_type: formData.email_type,
-          is_primary: 1,
-        },
-      ],
-    };
-
     try {
-      setLoading(true);
       const res = await fetch(
         "http://srv1022055.hstgr.cloud:3001/api/contact/create",
         {
@@ -84,92 +97,89 @@ export default function CreateContact() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(formData),
         }
       );
 
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
 
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to create contact");
-      }
-
-      alert("✅ Contact created successfully!");
-      navigate("/all-contacts"); // ⬅️ redirect to contact list
-    } catch (error) {
-      alert("❌ Error: " + error.message);
-      console.error("Error:", error);
-    } finally {
-      setLoading(false);
+      alert("Contact created!");
+      navigate("/all-contacts");
+    } catch (err) {
+      alert(err.message);
     }
   };
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "linear-gradient(135deg, #74ebd5 0%, #ACB6E5 100%)",
-        p: 2,
-      }}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: -50 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <Paper sx={{ p: 4, width: 500, borderRadius: 3 }} elevation={10}>
-          <Box display="flex" justifyContent="space-between" alignItems="center">
-            <Typography variant="h5" fontWeight={600}>
-              Create New Contact
-            </Typography>
-            <Button color="error" onClick={handleLogout}>
-              Logout
-            </Button>
-          </Box>
+    <Box sx={{ padding: 3, display: "flex", justifyContent: "center", mt: 5 }}>
+      <Paper sx={{ p: 3, width: 450 }}>
+        <Typography variant="h6" mb={2}>
+          Create Contact
+        </Typography>
 
-          <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
-              <Grid item xs={12}>
-                <TextField fullWidth label="Display Name" name="display_name" value={formData.display_name} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Given Name" name="given_name" value={formData.given_name} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Family Name" name="family_name" value={formData.family_name} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Company" name="company" value={formData.company} onChange={handleChange} />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Job Title" name="job_title" value={formData.job_title} onChange={handleChange} />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField fullWidth label="Notes" name="notes" value={formData.notes} onChange={handleChange} multiline rows={3} />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Phone Number" name="phone_number" value={formData.phone_number} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Phone Type" name="phone_type" value={formData.phone_type} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Email" name="email" value={formData.email} onChange={handleChange} required />
-              </Grid>
-              <Grid item xs={6}>
-                <TextField fullWidth label="Email Type" name="email_type" value={formData.email_type} onChange={handleChange} required />
-              </Grid>
-            </Grid>
+        <form onSubmit={handleSubmit}>
+          <TextField fullWidth label="Display Name" name="display_name" margin="dense" onChange={handleChange} />
+          <TextField fullWidth label="Given Name" name="given_name" margin="dense" onChange={handleChange} />
+          <TextField fullWidth label="Family Name" name="family_name" margin="dense" onChange={handleChange} />
 
-            <Button type="submit" variant="contained" fullWidth sx={{ mt: 3, py: 1.2, fontWeight: 600 }} disabled={loading}>
-              {loading ? "Creating..." : "Create Contact"}
-            </Button>
-          </Box>
-        </Paper>
-      </motion.div>
+          {/* ---------------- PHONES ---------------- */}
+          <Typography sx={{ mt: 2, fontWeight: "bold" }}>Phone Numbers</Typography>
+          <Button startIcon={<AddIcon />} onClick={addPhone} sx={{ mb: 1 }}>
+            Add Phone
+          </Button>
+
+          {formData.phones.map((p, index) => (
+            <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <TextField
+                fullWidth
+                label="Phone Number"
+                name="phone_number"
+                value={p.phone_number}
+                onChange={(e) => handlePhoneChange(e, index)}
+                margin="dense"
+              />
+              <IconButton
+                color="error"
+                onClick={() => removePhone(index)}
+                disabled={index === 0}
+              >
+                <DeleteIcon />
+              </IconButton>
+            </Box>
+          ))}
+
+          {/* ---------------- EMAILS ---------------- */}
+          <Typography sx={{ mt: 2, fontWeight: "bold" }}>Emails</Typography>
+          <Button startIcon={<AddIcon />} onClick={addEmail} sx={{ mb: 1 }}>
+            Add Email
+          </Button>
+
+          {formData.emails.map((e, index) => (
+            <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <TextField
+                fullWidth
+                label="Email"
+                name="email"
+                value={e.email}
+                onChange={(ev) => handleEmailChange(ev, index)}
+                margin="dense"
+              />
+              <IconButton
+                color="error"
+                onClick={() => removeEmail(index)}
+                disabled={index === 0}
+              >
+                <DeleteIcon />
+              </IconButton>
+            </Box>
+          ))}
+
+          <Button type="submit" variant="contained" fullWidth sx={{ mt: 2 }}>
+            Save
+          </Button>
+        </form>
+      </Paper>
     </Box>
   );
 }

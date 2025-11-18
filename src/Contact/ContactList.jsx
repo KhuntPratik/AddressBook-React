@@ -1,201 +1,196 @@
 import React, { useEffect, useState } from "react";
+import axios from "axios";
 import {
   Box,
-  Typography,
-  Paper,
+  TextField,
+  Select,
+  MenuItem,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
   TableRow,
-  CircularProgress,
   Button,
   Checkbox,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
 
-export default function AllContacts() {
+export default function ContactListMUI() {
   const [contacts, setContacts] = useState([]);
+  const [search, setSearch] = useState("");
+  const [filterBy, setFilterBy] = useState("name");
   const [selected, setSelected] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
-  // ✅ Fetch contacts
-  useEffect(() => {
-    const fetchContacts = async () => {
-      try {
-        const storedUser = localStorage.getItem("user");
-        let token = null;
-
-        if (storedUser) {
-          try {
-            const parsed = JSON.parse(storedUser);
-            token = parsed?.token || parsed?.data?.token;
-          } catch {
-            token = storedUser;
-          }
-        }
-
-        if (!token) {
-          alert("Please login first!");
-          navigate("/");
-          return;
-        }
-
-        const res = await fetch("http://srv1022055.hstgr.cloud:3001/api/contact/all", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Failed to fetch contacts");
-
-        const contactList =
-          data.contacts || data.data || data.result || (Array.isArray(data) ? data : []);
-        setContacts(contactList);
-      } catch (err) {
-        alert("Error: " + err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchContacts();
-  }, [navigate]);
-
-  // ✅ Handle select toggle
-  const handleSelect = (id) => {
-    setSelected((prev) =>
-      prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id]
-    );
+  const getToken = () => {
+    const user = JSON.parse(localStorage.getItem("user"));
+    return user?.token || user?.data?.token;
   };
 
-  // ✅ Handle logout
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    navigate("/");
-  };
-
-  // ✅ Handle delete
-  const handleDeleteSelected = async () => {
-    if (selected.length === 0) {
-      alert("Please select at least one contact to delete.");
-      return;
+  const fetchContacts = async () => {
+    try {
+      const token = getToken();
+      const res = await axios.get(
+        "http://srv1022055.hstgr.cloud:3001/api/contact/all",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setContacts(res.data.data);
+    } catch (err) {
+      alert("Failed to fetch contacts");
     }
+  };
 
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete ${selected.length} contact(s)?`
+  useEffect(() => {
+    fetchContacts();
+  }, []);
+
+  const toggleSelect = (id) => {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
-    if (!confirmDelete) return;
+  };
 
-    const token =
-      JSON.parse(localStorage.getItem("user"))?.token ||
-      JSON.parse(localStorage.getItem("user"))?.data?.token;
+  const deleteSelected = async () => {
+    if (selected.length === 0) return;
 
     try {
+      const token = getToken();
+
       for (let id of selected) {
-        await fetch(`http://srv1022055.hstgr.cloud:3001/api/contact/${id}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await axios.delete(
+          `http://srv1022055.hstgr.cloud:3001/api/contact/${id}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
       }
 
-      alert("✅ Selected contacts deleted successfully!");
-      setContacts((prev) => prev.filter((c) => !selected.includes(c.id)));
+      alert("Selected contacts deleted!");
       setSelected([]);
+      fetchContacts();
     } catch (err) {
-      alert("❌ Error deleting contacts: " + err.message);
+      alert("Bulk delete error");
     }
   };
+
+  const filtered = contacts.filter((c) => {
+    const name = c.display_name?.toLowerCase();
+    const email = c.emails?.[0]?.email?.toLowerCase();
+    const phone = c.phones?.[0]?.phone_number;
+
+    const s = search.toLowerCase();
+
+    if (filterBy === "name") return name?.includes(s);
+    if (filterBy === "email") return email?.includes(s);
+    if (filterBy === "phone") return phone?.includes(s);
+
+    return true;
+  });
 
   return (
     <Box sx={{ p: 3 }}>
-      <Paper sx={{ p: 3 }}>
-        <Box
-          display="flex"
-          justifyContent="space-between"
-          alignItems="center"
-          mb={2}
-          flexWrap="wrap"
-          gap={2}
+      <h2>Contact List (Material UI)</h2>
+
+      {/* TOP BAR: Search + Filter + Buttons */}
+      <Box sx={{ display: "flex", gap: 2, mb: 3, flexWrap: "wrap" }}>
+        <TextField
+          label="Search"
+          variant="outlined"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          fullWidth
+        />
+
+        <Select
+          value={filterBy}
+          onChange={(e) => setFilterBy(e.target.value)}
+          sx={{ width: 150 }}
         >
-          <Typography variant="h5" fontWeight={600}>
-            All Contacts
-          </Typography>
+          <MenuItem value="name">Name</MenuItem>
+          <MenuItem value="email">Email</MenuItem>
+          <MenuItem value="phone">Phone</MenuItem>
+        </Select>
 
-          <Box display="flex" gap={1}>
-            <Button
-              variant="contained"
-              color="primary"
-              onClick={() => navigate("/create-contact")}
-            >
-              + New Contact
-            </Button>
-            <Button
-              variant="contained"
-              color="error"
-              onClick={handleDeleteSelected}
-              disabled={selected.length === 0}
-            >
-              Delete Selected
-            </Button>
-            <Button variant="outlined" color="secondary" onClick={handleLogout}>
-              Logout
-            </Button>
-          </Box>
-        </Box>
+        {/* CREATE CONTACT BUTTON */}
+        <Button
+          variant="contained"
+          color="primary"
+          onClick={() => (window.location.href = "/create-contact")}
+        >
+          + Create Contact
+        </Button>
 
-        {loading ? (
-          <Box display="flex" justifyContent="center" mt={4}>
-            <CircularProgress />
-          </Box>
-        ) : (
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Select</TableCell>
-                  <TableCell>Display Name</TableCell>
-                  <TableCell>Company</TableCell>
-                  <TableCell>Job Title</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Phone</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {contacts.length > 0 ? (
-                  contacts.map((c, i) => (
-                    <TableRow key={i}>
-                      <TableCell>
-                        <Checkbox
-                          checked={selected.includes(c.id)}
-                          onChange={() => handleSelect(c.id)}
-                        />
-                      </TableCell>
-                      <TableCell>{c.display_name || "-"}</TableCell>
-                      <TableCell>{c.company || "-"}</TableCell>
-                      <TableCell>{c.job_title || "-"}</TableCell>
-                      <TableCell>{c.emails?.[0]?.email || "-"}</TableCell>
-                      <TableCell>{c.phones?.[0]?.phone_number || "-"}</TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center">
-                      No contacts found.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Paper>
+        {/* DELETE SELECTED BUTTON */}
+        <Button
+          variant="contained"
+          color="error"
+          disabled={selected.length === 0}
+          onClick={deleteSelected}
+        >
+          Delete Selected ({selected.length})
+        </Button>
+      </Box>
+
+      {/* Contact Table */}
+      <Table>
+        <TableHead>
+          <TableRow>
+            <TableCell><b>Select</b></TableCell>
+            <TableCell><b>Name</b></TableCell>
+            <TableCell><b>Email</b></TableCell>
+            <TableCell><b>Phone</b></TableCell>
+            <TableCell><b>Chat</b></TableCell>
+            <TableCell><b>Edit</b></TableCell>
+            <TableCell><b>Delete</b></TableCell>
+          </TableRow>
+        </TableHead>
+
+        <TableBody>
+          {filtered.map((c) => (
+            <TableRow key={c.id}>
+              <TableCell>
+                <Checkbox
+                  checked={selected.includes(c.id)}
+                  onChange={() => toggleSelect(c.id)}
+                />
+              </TableCell>
+
+              <TableCell>{c.display_name}</TableCell>
+              <TableCell>{c.emails?.[0]?.email || "N/A"}</TableCell>
+              <TableCell>{c.phones?.[0]?.phone_number || "N/A"}</TableCell>
+
+              <TableCell>
+                <Button
+                  variant="contained"
+                  onClick={() => (window.location.href = `/chat/${c.id}`)}
+                >
+                  Chat
+                </Button>
+              </TableCell>
+
+              <TableCell>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  onClick={() =>
+                    (window.location.href = `/edit-contact/${c.id}`)
+                  }
+                >
+                  Edit
+                </Button>
+              </TableCell>
+
+              <TableCell>
+                <Button
+                  variant="contained"
+                  color="error"
+                  onClick={() => deleteSelected([c.id])}
+                >
+                  Delete
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      {filtered.length === 0 && <p>No contacts found</p>}
     </Box>
   );
 }
